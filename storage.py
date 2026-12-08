@@ -184,17 +184,17 @@ class Store:
             url = DATABASE_URL
         self.url = url
         self._pool = None
+        self._pool_pid = None
         self._mem = None
         if url:
-            from psycopg.rows import dict_row
-            from psycopg_pool import ConnectionPool
+            import psycopg
             self.path = "postgres (DATABASE_URL)"          # never expose the URL: it holds the password
-            # check=: test each connection before use, so one the server closed while idle is replaced
-            self._pool = ConnectionPool(url, min_size=1, max_size=5, kwargs={"row_factory": dict_row},
-                                        check=ConnectionPool.check_connection, max_idle=300, open=True)
-            with self.conn() as c:
-                c.execute("SELECT pg_advisory_xact_lock(4678255812)")   # one worker creates the schema at a time
-                c.raw.execute(_pg_schema(SCHEMA))                  # several statements, no parameters
+            # Create the schema over a plain connection. The pool is NOT opened here: gunicorn
+            # (with --preload, as on Render) imports the app in a parent process and then forks
+            # workers, and a pool's background threads do not survive a fork. See _get_pool().
+            with psycopg.connect(url) as raw:
+                raw.execute("SELECT pg_advisory_xact_lock(4678255812)")   # one process creates the schema at a time
+                raw.execute(_pg_schema(SCHEMA))                          # several statements, no parameters
         else:
             self.path = str(path if path is not None else DEFAULT_DB)
             if self.path == ":memory:":
@@ -202,10 +202,21 @@ class Store:
             with self.conn() as c:
                 c.raw.executescript(SCHEMA)
 
+    def _get_pool(self):
+        """The connection pool of THIS process, opened on first use (one per gunicorn worker)."""
+        if self._pool is None or self._pool_pid != os.getpid():
+            from psycopg.rows import dict_row
+            from psycopg_pool import ConnectionPool
+            # check=: test each connection before use, so one the server closed while idle is replaced
+            self._pool = ConnectionPool(self.url, min_size=1, max_size=5, kwargs={"row_factory": dict_row},
+                                        check=ConnectionPool.check_connection, max_idle=300, open=True)
+            self._pool_pid = os.getpid()
+        return self._pool
+
     @contextmanager
     def conn(self):
-        if self._pool is not None:
-            with self._pool.connection() as raw:   # commits on success, rolls back on error
+        if self.url:
+            with self._get_pool().connection() as raw:   # commits on success, rolls back on error
                 yield _Conn(raw, pg=True)
             return
         c = self._mem or sqlite3.connect(self.path)
