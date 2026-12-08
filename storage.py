@@ -1,4 +1,7 @@
-"""SQLite storage (Python's built-in sqlite3; no ORM in this project).
+"""Storage: PostgreSQL when DATABASE_URL is set (e.g. on Render), otherwise SQLite.
+
+No ORM. Queries are written once with "?" placeholders and portable SQL; the Postgres
+adapter below converts the placeholders and the schema types.
 
 Tables
   payments           one row per payment received
@@ -18,6 +21,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -26,6 +30,7 @@ from typing import Optional
 
 from rules import Payment
 
+DATABASE_URL = os.environ.get("DATABASE_URL") or None
 DEFAULT_DB = Path(os.environ.get("FRAUD_DB", Path(__file__).resolve().parent / "fraud_monitor.db"))
 
 STATUS_PENDING = "Pending confirmation"
@@ -149,20 +154,63 @@ def from_iso(s: str) -> datetime:
     return datetime.fromisoformat(s)
 
 
+def _pg_schema(schema: str) -> str:
+    schema = schema.replace("INTEGER PRIMARY KEY AUTOINCREMENT", "SERIAL PRIMARY KEY")
+    return re.sub(r"\bREAL\b", "DOUBLE PRECISION", schema)   # Postgres REAL is only single precision
+
+
+class _Conn:
+    """One open connection: runs "?"-style SQL on SQLite or Postgres."""
+
+    def __init__(self, raw, pg: bool):
+        self.raw, self.pg = raw, pg
+
+    def execute(self, sql: str, args=()):
+        if self.pg:
+            return self.raw.execute(sql.replace("?", "%s"), tuple(args))
+        return self.raw.execute(sql, args)
+
+    def insert(self, sql: str, args=()) -> int:
+        """Run an INSERT and return the new row's id."""
+        if self.pg:
+            return self.execute(sql + " RETURNING id", args).fetchone()["id"]
+        return self.execute(sql, args).lastrowid
+
+
 class Store:
-    def __init__(self, path: Path | str = DEFAULT_DB):
-        self.path = str(path)
-        self._mem = sqlite3.connect(":memory:", check_same_thread=False) if self.path == ":memory:" else None
-        with self.conn() as c:
-            c.executescript(SCHEMA)
+    def __init__(self, path: Path | str | None = None, url: str | None = None):
+        """Store(path) always uses that SQLite file. Store() uses DATABASE_URL if set, else FRAUD_DB."""
+        if path is None and url is None:
+            url = DATABASE_URL
+        self.url = url
+        self._pool = None
+        self._mem = None
+        if url:
+            from psycopg.rows import dict_row
+            from psycopg_pool import ConnectionPool
+            self.path = "postgres (DATABASE_URL)"          # never expose the URL: it holds the password
+            self._pool = ConnectionPool(url, min_size=1, max_size=5, kwargs={"row_factory": dict_row}, open=True)
+            with self.conn() as c:
+                c.execute("SELECT pg_advisory_xact_lock(4678255812)")   # one worker creates the schema at a time
+                c.raw.execute(_pg_schema(SCHEMA))                  # several statements, no parameters
+        else:
+            self.path = str(path if path is not None else DEFAULT_DB)
+            if self.path == ":memory:":
+                self._mem = sqlite3.connect(":memory:", check_same_thread=False)
+            with self.conn() as c:
+                c.raw.executescript(SCHEMA)
 
     @contextmanager
     def conn(self):
+        if self._pool is not None:
+            with self._pool.connection() as raw:   # commits on success, rolls back on error
+                yield _Conn(raw, pg=True)
+            return
         c = self._mem or sqlite3.connect(self.path)
         c.row_factory = sqlite3.Row
         c.execute("PRAGMA foreign_keys = ON")
         try:
-            yield c
+            yield _Conn(c, pg=False)
             c.commit()
         except Exception:
             c.rollback()
@@ -174,12 +222,11 @@ class Store:
     # ------------------------------------------------------------ payments
     def add_payment(self, p: Payment, source: str = "api") -> int:
         with self.conn() as c:
-            cur = c.execute(
+            return c.insert(
                 "INSERT INTO payments (business_id, amount, timestamp, payer_id, reference, provider, "
                 "expected_amount, balance_before, balance_after, source, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
                 (p.business_id, p.amount, to_iso(p.timestamp), p.payer_id, p.reference, p.provider,
                  p.expected_amount, p.balance_before, p.balance_after, source, now_iso()))
-            return cur.lastrowid
 
     @staticmethod
     def _payment(row) -> Payment:
@@ -205,7 +252,7 @@ class Store:
 
     def reference_used_elsewhere(self, business_id: str, reference: str, exclude_payment_id: int) -> list[int]:
         with self.conn() as c:
-            return [r[0] for r in c.execute(
+            return [r["id"] for r in c.execute(
                 "SELECT id FROM payments WHERE business_id = ? AND reference = ? AND id != ? ORDER BY id",
                 (business_id, reference, exclude_payment_id))]
 
@@ -213,13 +260,12 @@ class Store:
     def add_flag(self, payment_id: int, tier: str, rules: list, status: str, features: Optional[dict],
                  ml: Optional[dict], settings: dict) -> int:
         with self.conn() as c:
-            cur = c.execute(
+            fid = c.insert(
                 "INSERT INTO flags (payment_id, tier, rules, features, ml_probability, ml_reasons, settings, "
                 "created_at, status) VALUES (?,?,?,?,?,?,?,?,?)",
                 (payment_id, tier, json.dumps(rules), json.dumps(features) if features is not None else None,
                  ml["probability"] if ml else None, json.dumps(ml["reasons"]) if ml else None,
                  json.dumps(settings), now_iso(), status))
-            fid = cur.lastrowid
             c.execute("INSERT INTO flag_events (flag_id, event, detail, at) VALUES (?,?,?,?)",
                       (fid, "assessed", json.dumps({"tier": tier, "status": status}), now_iso()))
             return fid
@@ -281,11 +327,14 @@ class Store:
         with self.conn() as c:
             row = c.execute(
                 "SELECT COUNT(*) AS payments, "
-                "SUM(f.tier != 'Legitimate') AS flagged, SUM(f.tier = 'High risk') AS high, "
-                "SUM(f.status = ?) AS pending, SUM(f.outcome = ?) AS fraud, SUM(f.outcome = ?) AS genuine "
+                "SUM(CASE WHEN f.tier != 'Legitimate' THEN 1 ELSE 0 END) AS flagged, "
+                "SUM(CASE WHEN f.tier = 'High risk' THEN 1 ELSE 0 END) AS high, "
+                "SUM(CASE WHEN f.status = ? THEN 1 ELSE 0 END) AS pending, "
+                "SUM(CASE WHEN f.outcome = ? THEN 1 ELSE 0 END) AS fraud, "
+                "SUM(CASE WHEN f.outcome = ? THEN 1 ELSE 0 END) AS genuine "
                 "FROM payments p JOIN flags f ON f.payment_id = p.id WHERE p.business_id = ?",
                 (STATUS_PENDING, OUTCOME_FRAUD, OUTCOME_GENUINE, business_id)).fetchone()
-        return {k: (row[k] or 0) for k in row.keys()}
+        return {k: int(row[k] or 0) for k in row.keys()}
 
     # ------------------------------------------------------------ settings
     def get_overrides(self, business_id: str) -> dict:
@@ -301,7 +350,7 @@ class Store:
 
     def businesses(self) -> list[str]:
         with self.conn() as c:
-            return [r[0] for r in c.execute("SELECT DISTINCT business_id FROM payments ORDER BY business_id")]
+            return [r["business_id"] for r in c.execute("SELECT DISTINCT business_id FROM payments ORDER BY business_id")]
 
     # ------------------------------------------------------------ subscriptions (see billing.py)
     def get_subscription(self, business_id: str) -> Optional[dict]:
@@ -312,8 +361,8 @@ class Store:
     def create_subscription(self, sub: dict) -> None:
         """Insert if the organisation has none yet (a concurrent first request is harmless)."""
         with self.conn() as c:
-            c.execute("INSERT OR IGNORE INTO subscriptions (business_id, " + ", ".join(SUBSCRIPTION_STATE) +
-                      ", created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
+            c.execute("INSERT INTO subscriptions (business_id, " + ", ".join(SUBSCRIPTION_STATE) +
+                      ", created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT (business_id) DO NOTHING",
                       (sub["business_id"], *[sub[k] for k in SUBSCRIPTION_STATE], now_iso(), now_iso()))
 
     def save_subscription(self, sub: dict) -> None:
@@ -324,29 +373,30 @@ class Store:
 
     def reserve_usage(self, business_id: str, period_start: str, n: int, limit: Optional[int]) -> bool:
         """Atomically add n to this period's usage if it stays within limit (None = unlimited)."""
+        sql = ("UPDATE subscriptions SET transactions_used_this_period = transactions_used_this_period + ?, "
+               "updated_at = ? WHERE business_id = ? AND current_period_start = ?")
+        args: list = [n, now_iso(), business_id, period_start]
+        if limit is not None:
+            sql += " AND transactions_used_this_period + ? <= ?"
+            args += [n, limit]
         with self.conn() as c:
-            cur = c.execute(
-                "UPDATE subscriptions SET transactions_used_this_period = transactions_used_this_period + ?, "
-                "updated_at = ? WHERE business_id = ? AND current_period_start = ? "
-                "AND (? IS NULL OR transactions_used_this_period + ? <= ?)",
-                (n, now_iso(), business_id, period_start, limit, n, limit))
-            return cur.rowcount == 1
+            return c.execute(sql, args).rowcount == 1
 
     def release_usage(self, business_id: str, period_start: str, n: int) -> None:
         """Give back a reservation whose payments were not recorded."""
         with self.conn() as c:
             c.execute("UPDATE subscriptions SET transactions_used_this_period = "
-                      "MAX(0, transactions_used_this_period - ?), updated_at = ? "
+                      "CASE WHEN transactions_used_this_period > ? THEN transactions_used_this_period - ? ELSE 0 END, "
+                      "updated_at = ? "
                       "WHERE business_id = ? AND current_period_start = ?",
-                      (n, now_iso(), business_id, period_start))
+                      (n, n, now_iso(), business_id, period_start))
 
     # ------------------------------------------------------------ billing payments
     def add_billing_payment(self, row: dict) -> int:
         cols = ("business_id", "plan", "amount_ugx", "phone", "network", "reference", "provider", "status", "detail")
         with self.conn() as c:
-            cur = c.execute(f"INSERT INTO billing_payments ({', '.join(cols)}, created_at) VALUES ({','.join('?' * len(cols))},?)",
+            return c.insert(f"INSERT INTO billing_payments ({', '.join(cols)}, created_at) VALUES ({','.join('?' * len(cols))},?)",
                             (*[row.get(k) for k in cols], now_iso()))
-            return cur.lastrowid
 
     def update_billing_payment(self, payment_id: int, **fields) -> None:
         allowed = {"provider_ref", "status", "detail", "confirmed_at", "covers_from", "covers_to"}
@@ -383,6 +433,5 @@ class Store:
     def add_enquiry(self, row: dict) -> int:
         cols = ("business_id", "name", "organisation", "phone", "email", "expected_monthly_volume", "message")
         with self.conn() as c:
-            cur = c.execute(f"INSERT INTO enterprise_enquiries ({', '.join(cols)}, created_at) "
+            return c.insert(f"INSERT INTO enterprise_enquiries ({', '.join(cols)}, created_at) "
                             f"VALUES ({','.join('?' * len(cols))},?)", (*[row.get(k) for k in cols], now_iso()))
-            return cur.lastrowid
