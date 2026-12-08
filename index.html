@@ -1,0 +1,654 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mobile Money Fraud Monitor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+/* Palette: white, mustard, grey. Mustard marks anything that needs attention; grey is everything else. */
+:root{color-scheme:light;
+  --white:#ffffff; --g50:#f7f7f5; --g100:#efefec; --g200:#e2e2de; --g400:#a3a39e; --g600:#6b6b66; --g900:#2b2b29;
+  --m:#d4a017; --m-dark:#b8890f; --m-tint:#fbf3dc; --m-line:#ecd28a}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--white);color:var(--g900);font:15px/1.5 Inter,system-ui,sans-serif}
+h1{font-size:24px;line-height:1.2;margin:0;font-weight:600;letter-spacing:-.01em}
+h2{font-size:17px;margin:0;font-weight:600}
+h3{font-size:13px;margin:18px 0 8px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--g600)}
+p{margin:0}
+a{color:inherit}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--m);outline-offset:2px}
+
+/* side bar */
+.side{position:fixed;top:0;left:0;bottom:0;width:224px;z-index:10;background:var(--g50);border-right:1px solid var(--g200);display:flex;flex-direction:column;padding:22px 14px}
+.brand{display:flex;align-items:center;gap:8px;font-weight:700;white-space:nowrap;padding:0 10px 22px}
+.brand i{width:12px;height:12px;border-radius:3px;background:var(--m)}
+.nav{display:flex;flex-direction:column;gap:2px}
+.nav a{display:flex;align-items:center;justify-content:space-between;text-decoration:none;color:var(--g600);padding:9px 10px;border-radius:8px;border-left:3px solid transparent;font-weight:500;white-space:nowrap}
+.nav a:hover{color:var(--g900);background:var(--g100)}
+.nav a.on{color:var(--g900);background:var(--m-tint);border-left-color:var(--m);font-weight:600}
+.nav .cnt{min-width:22px;padding:0 7px;border-radius:99px;background:var(--m);color:var(--g900);font-size:12px;font-weight:700;text-align:center}
+.nav .cnt:empty{display:none}
+.biz{margin-top:auto;display:grid;gap:4px;font-size:13px;color:var(--g600);padding:0 4px}
+.biz input{width:100%;min-height:34px;padding:4px 10px;font-size:14px}
+
+main{margin-left:224px;max-width:1220px;padding:28px 32px 60px}
+.page{display:none}.page.on{display:block}
+.head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:18px}
+.actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+
+/* controls */
+.btn{border:1px solid var(--g200);background:var(--white);border-radius:8px;padding:8px 14px;min-height:38px;font-weight:500;white-space:nowrap;text-decoration:none;display:inline-flex;align-items:center}
+.btn:hover{border-color:var(--g400)}
+.btn.pri{background:var(--m);border-color:var(--m);color:var(--g900);font-weight:600}
+.btn.pri:hover{background:var(--m-dark);border-color:var(--m-dark)}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.link{background:none;border:0;padding:0;color:var(--g600);text-decoration:underline;font-size:13px}
+.link:hover{color:var(--g900)}
+input,select,textarea{border:1px solid var(--g200);background:var(--white);border-radius:8px;padding:7px 10px;min-height:38px;font-size:15px}
+input:focus,select:focus,textarea:focus{border-color:var(--m);outline:none;box-shadow:0 0 0 3px var(--m-tint)}
+textarea{width:100%;min-height:60px;resize:vertical}
+label{font-size:13px;color:var(--g600)}
+.filters{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px}
+.filters select,.filters input{min-height:34px;font-size:14px;padding:4px 8px}
+
+.stats{display:flex;gap:28px;flex-wrap:wrap;margin-bottom:20px}
+.stats div{font-size:13px;color:var(--g600)}
+.stats b{display:block;font-size:26px;font-weight:600;color:var(--g900);font-variant-numeric:tabular-nums;line-height:1.2}
+.stats .att b{color:var(--m-dark)}
+
+/* tables */
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;font-weight:500;color:var(--g600);font-size:13px;padding:8px 10px;border-bottom:1px solid var(--g200);white-space:nowrap}
+td{padding:11px 10px;border-bottom:1px solid var(--g100);vertical-align:middle}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+tbody tr{cursor:pointer}
+tbody tr:hover{background:var(--g50)}
+tbody tr.sel{background:var(--m-tint)}
+.mono{font-family:ui-monospace,Consolas,monospace;font-size:13px}
+.mute{color:var(--g600)}
+.nw{white-space:nowrap}
+.empty{padding:36px 10px;text-align:center;color:var(--g600)}
+.more{margin-top:10px;font-size:13px;color:var(--g600)}
+
+/* chips: attention = mustard, neutral = grey */
+.chip{display:inline-block;border-radius:6px;padding:2px 8px;font-size:12.5px;font-weight:600;white-space:nowrap;border:1px solid transparent}
+.t-high{background:var(--m);color:var(--g900)}
+.t-review{background:var(--m-tint);border-color:var(--m-line);color:var(--g900)}
+.t-legit{background:var(--g100);color:var(--g600)}
+.s-pending{background:var(--white);border-color:var(--m);color:var(--g900)}
+.s-fraud{background:var(--g900);color:var(--white)}
+.s-genuine{background:var(--g100);color:var(--g900)}
+.s-none{color:var(--g400);font-weight:500;padding-left:0}
+.c-passed{background:var(--g100);color:var(--g900)}
+.c-failed{background:var(--g900);color:var(--white)}
+.c-na{background:var(--white);border-color:var(--g200);color:var(--g600)}
+.c-unavailable{background:var(--m-tint);border-color:var(--m-line);color:var(--g900)}
+.stub{font-size:10.5px;font-weight:700;letter-spacing:.06em;color:var(--m-dark);margin-left:6px}
+
+/* flagged split view */
+.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;align-items:start}
+.panel{border:1px solid var(--g200);border-radius:12px;padding:20px;position:sticky;top:24px}
+
+/* detail */
+.d-amt{font-size:28px;font-weight:600;font-variant-numeric:tabular-nums;line-height:1.1}
+.d-meta{color:var(--g600);font-size:13px;margin-top:4px}
+.d-chips{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap}
+.list{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.list li{padding:9px 12px;border-radius:8px;background:var(--g50);font-size:14px}
+.list li b{font-weight:600}
+.list li span{display:block;color:var(--g600);font-size:13px}
+.list li.hit{background:var(--m-tint)}
+.list li.row{display:flex;justify-content:space-between;gap:10px;align-items:baseline;flex-wrap:wrap}
+.list li.row span{flex-basis:100%}
+.seg{display:inline-flex;border:1px solid var(--g200);border-radius:8px;padding:3px;gap:3px}
+.seg button{border:0;background:none;border-radius:6px;padding:6px 12px;color:var(--g600);font-weight:500}
+.seg button.on{background:var(--g900);color:var(--white)}
+.ev{display:grid;gap:6px;margin:10px 0}
+.ev label{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--g900)}
+.ev input{min-height:auto;accent-color:var(--m)}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0}
+.row2 input{width:100%}
+.err{color:var(--g900);background:var(--m-tint);border-radius:6px;padding:6px 10px;font-size:13px;margin-top:8px}
+.err:empty{display:none}
+details{margin-top:16px}
+summary{cursor:pointer;color:var(--g600);font-size:13px;font-weight:500}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:14px;margin:8px 0}
+.kv dt{color:var(--g600)}.kv dd{margin:0}
+
+/* forms */
+.form{max-width:640px}
+.fgrid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.fld label{display:block;margin-bottom:4px}
+.fld input,.fld select{width:100%}
+.fld .h{font-size:12.5px;color:var(--g600);margin-top:3px}
+.fld.ovr input,.fld.ovr select{border-color:var(--m);background:var(--m-tint)}
+.group{margin-bottom:22px}
+.group h2{font-size:15px;margin-bottom:10px}
+.sgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px}
+.sms{background:var(--g50);border:1px solid var(--g200);border-radius:12px;padding:14px 16px;margin-bottom:22px}
+.sms textarea{margin-top:6px;background:var(--white)}
+.note{margin-top:10px;font-size:13.5px;padding:10px 12px;border-radius:8px;background:var(--white)}
+.note.warn{background:var(--m-tint)}
+.note ul{margin:4px 0 0;padding-left:18px}
+.fld.filled input,.fld.filled select{border-color:var(--m-line);background:var(--m-tint)}
+.result{margin-top:24px;border:1px solid var(--g200);border-radius:12px;padding:20px;max-width:640px}
+
+/* modal, toast */
+.ov{position:fixed;inset:0;background:rgba(43,43,41,.35);display:none;align-items:flex-start;justify-content:center;padding:6vh 16px;z-index:20;overflow-y:auto}
+.ov.on{display:flex}
+.modal{background:var(--white);border-radius:14px;max-width:560px;width:100%;padding:24px;position:relative}
+.close{position:absolute;top:14px;right:14px}
+#toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--g900);color:var(--white);padding:10px 16px;border-radius:10px;font-size:14px;z-index:40;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw}
+#toast.on{opacity:1}
+.offline{max-width:560px;margin:8vh auto}
+.offline ol{line-height:2}
+.offline code{background:var(--g100);padding:2px 6px;border-radius:4px}
+
+/* plans, billing, gating */
+fieldset{border:0;padding:0;margin:0;min-width:0}
+fieldset:disabled{opacity:.55}
+.lk{flex:none;margin-right:6px;vertical-align:-2px}
+.btn.locked{color:var(--g600);border-style:dashed}
+.btn.sm{min-height:32px;padding:5px 12px;font-size:14px}
+.gate{display:inline-flex;align-items:center;font-size:13px;color:var(--g600);white-space:nowrap}
+.gate a{margin-left:4px;color:var(--g900)}
+#banners:empty{display:none}
+.banner{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:10px 14px;border-radius:10px;background:var(--g50);border:1px solid var(--g200);font-size:14px;margin-bottom:10px}
+.banner.warn{background:var(--m-tint);border-color:var(--m-line)}
+.banner.stop{background:var(--m-tint);border-color:var(--m);border-left:4px solid var(--m)}
+.banner:last-child{margin-bottom:18px}
+.plans{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;align-items:stretch;margin-top:22px}
+.plan{border:1px solid var(--g200);border-radius:12px;padding:24px 22px;display:flex;flex-direction:column;gap:14px;position:relative;background:var(--white)}
+.plan.rec{border:2px solid var(--m);box-shadow:0 0 0 4px var(--m-tint)}
+.plan .tag{position:absolute;top:-12px;left:20px;background:var(--m);color:var(--g900);font-size:12px;font-weight:700;padding:2px 10px;border-radius:99px}
+.plan .who{color:var(--g600);font-size:14px;margin-top:2px}
+.price{font-size:28px;font-weight:600;font-variant-numeric:tabular-nums;line-height:1.1}
+.price small{font-size:14px;font-weight:500;color:var(--g600)}
+.feat{list-style:none;margin:0;padding:0;display:grid;gap:7px;font-size:14px}
+.feat li{display:flex;gap:8px}
+.feat li::before{content:"✓";color:var(--m-dark);font-weight:700}
+.feat li.inc{color:var(--g600)}.feat li.inc::before{content:none}
+.plan .foot{margin-top:auto;display:grid;gap:8px}
+.plan .foot .btn{justify-content:center;width:100%}
+.small{font-size:12.5px;color:var(--g600)}
+.bgrid{display:grid;grid-template-columns:1fr 1fr;gap:18px;max-width:900px}
+.card{border:1px solid var(--g200);border-radius:12px;padding:20px}
+.card .kv{margin-top:12px}
+.meter{height:10px;border-radius:99px;background:var(--g100);overflow:hidden;margin:12px 0 6px}
+.meter i{display:block;height:100%;background:var(--g400);border-radius:99px}
+.meter.warning i{background:var(--m)}.meter.limit i{background:var(--m-dark)}
+.usage b{font-size:24px;font-weight:600;font-variant-numeric:tabular-nums}
+.chg{display:grid;gap:8px;max-width:900px}
+.chg .row{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 14px;border:1px solid var(--g200);border-radius:10px}
+.chg .row.cur{background:var(--g50)}
+table.plain tbody tr{cursor:default}table.plain tbody tr:hover{background:none}
+.modal .fgrid{margin:14px 0}
+
+@media(max-width:1000px){.split{grid-template-columns:1fr}.panel{position:static}.plans{grid-template-columns:1fr;max-width:520px}.bgrid{grid-template-columns:1fr}}
+@media(max-width:760px){
+  .side{position:static;width:auto;bottom:auto;flex-direction:row;flex-wrap:wrap;align-items:center;gap:10px;padding:12px 14px;border-right:0;border-bottom:1px solid var(--g200)}
+  .brand{padding:0 6px 0 0}.nav{flex-direction:row;flex-wrap:wrap}.nav a{border-left:0;padding:7px 10px}.nav .cnt{margin-left:6px}
+  .biz{margin-top:0;width:100%;grid-template-columns:auto 1fr;align-items:center}
+  main{margin-left:0;padding:20px 16px 50px}}
+@media(max-width:600px){.fgrid,.row2{grid-template-columns:1fr}.hide-sm{display:none}th,td{padding:8px 6px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<aside class="side">
+  <div class="brand"><i></i>Fraud Monitor</div>
+  <nav class="nav" id="nav">
+    <a href="#payments" data-p="payments">Payments</a>
+    <a href="#flagged" data-p="flagged">Flagged<span class="cnt" id="navCnt"></span></a>
+    <a href="#record" data-p="record">Record</a>
+    <a href="#settings" data-p="settings">Settings</a>
+    <a href="#billing" data-p="billing">My plan</a>
+    <a href="#pricing" data-p="pricing">Pricing</a>
+  </nav>
+  <div class="biz"><label for="bizIn">Business</label><input id="bizIn" list="bizList" autocomplete="off"><datalist id="bizList"></datalist></div>
+</aside>
+
+<main>
+<div id="banners" role="status"></div>
+<section class="page" id="p-offline">
+  <div class="offline">
+    <h1>Start the server</h1>
+    <ol>
+      <li>Open a terminal in this folder.</li>
+      <li>Run <code>python app.py</code></li>
+      <li>Open <a href="http://127.0.0.1:5000">127.0.0.1:5000</a></li>
+    </ol>
+    <p class="mute">Demo data: <code>python seed_demo.py</code>, then use business <b>demo-agent</b>.</p>
+  </div>
+</section>
+
+<!-- PAYMENTS -->
+<section class="page" id="p-payments">
+  <div class="head">
+    <h1>Payments</h1>
+    <div class="actions" id="pActions"></div><input type="file" id="impFile" accept=".csv,text/csv" hidden>
+  </div>
+  <div class="stats" id="stats"></div>
+  <div class="filters">
+    <select id="pTier" aria-label="Risk"><option value="">Any risk</option><option>High risk</option><option>Flag for review</option><option>Legitimate</option></select>
+    <select id="pStatus" aria-label="Status"><option value="">Any status</option><option value="Pending confirmation">Awaiting confirmation</option><option value="Closed">Confirmed</option><option value="Not flagged">Not flagged</option></select>
+    <input id="pFrom" type="date" aria-label="From"><span class="mute">to</span><input id="pTo" type="date" aria-label="To">
+    <button class="link" id="pReset">Clear</button>
+  </div>
+  <table><thead><tr><th>Time</th><th class="n">Amount</th><th class="hide-sm">Payer</th><th>Risk</th><th>Status</th></tr></thead><tbody id="pBody"></tbody></table>
+  <p class="more" id="pCount"></p>
+</section>
+
+<!-- FLAGGED -->
+<section class="page" id="p-flagged">
+  <div class="head">
+    <h1>Flagged</h1>
+    <div class="actions" id="fActions"></div>
+  </div>
+  <div class="filters">
+    <div class="seg" id="fTabs"></div>
+    <select id="fTier" aria-label="Risk"><option value="">Any risk</option><option>High risk</option><option>Flag for review</option></select>
+    <input id="fFrom" type="date" aria-label="From"><span class="mute">to</span><input id="fTo" type="date" aria-label="To">
+  </div>
+  <div class="split">
+    <table><thead><tr><th>Risk</th><th>Time</th><th class="n">Amount</th><th class="hide-sm">Reason</th></tr></thead><tbody id="fBody"></tbody></table>
+    <div class="panel" id="fDetail"><p class="mute">Select a payment.</p></div>
+  </div>
+</section>
+
+<!-- RECORD -->
+<section class="page" id="p-record">
+  <div class="head"><h1>Record a payment</h1></div>
+  <div id="rGate"></div>
+  <fieldset id="rSet">
+  <div class="sms form">
+    <label for="smsText">Paste the SMS to fill in the form (optional)</label>
+    <textarea id="smsText" rows="3" placeholder="You have received UGX … from …"></textarea>
+    <div class="actions" style="margin-top:8px"><button class="btn" id="smsBtn" type="button">Fill from SMS</button><button class="link" id="smsClear" type="button">Clear</button></div>
+    <div id="smsOut"></div>
+  </div>
+  <form id="rForm" class="form" novalidate>
+    <div class="fgrid">
+      <div class="fld"><label for="rAmount">Amount (UGX)</label><input id="rAmount" type="number" min="0" step="any" required></div>
+      <div class="fld"><label for="rTime">Time received</label><input id="rTime" type="datetime-local" required></div>
+      <div class="fld"><label for="rPayer">Payer phone or ID</label><input id="rPayer" type="tel" required autocomplete="off"></div>
+      <div class="fld"><label for="rRef">Reference</label><input id="rRef" autocomplete="off"></div>
+      <div class="fld"><label for="rBefore">Your balance before</label><input id="rBefore" type="number" step="any"></div>
+      <div class="fld"><label for="rAfter">Your balance after</label><input id="rAfter" type="number" step="any"><div class="h">Lets the system check the money arrived.</div></div>
+    </div>
+    <details><summary>More details (optional)</summary>
+      <div class="fgrid" style="margin-top:12px">
+        <div class="fld"><label for="rProv">Provider</label><select id="rProv"><option>MTN MoMo</option><option>Airtel Money</option><option value="">Other</option></select></div>
+        <div class="fld"><label for="rExp">Expected order amount</label><input id="rExp" type="number" min="0" step="any"></div>
+      </div>
+    </details>
+    <div class="actions" style="margin-top:18px"><button class="btn pri" type="submit">Record and check</button></div>
+    <p class="err" id="rErr" role="alert"></p>
+  </form>
+  </fieldset>
+  <div id="rRes"></div>
+</section>
+
+<!-- SETTINGS -->
+<section class="page" id="p-settings">
+  <div class="head"><h1>Settings</h1><div class="actions"><button class="link" id="sReset">Reset to defaults</button><button class="btn pri" id="sSave">Save</button></div></div>
+  <p class="mute" id="sSub" style="margin-bottom:20px"></p>
+  <div id="sGate"></div>
+  <div id="sGrid"></div>
+  <p class="err" id="sErr" role="alert"></p>
+</section>
+
+<!-- PRICING (public) -->
+<section class="page" id="p-pricing">
+  <div class="head"><div><h1>Plans and pricing</h1><p class="mute" id="prSub" style="margin-top:6px"></p></div></div>
+  <div class="plans" id="prCards"></div>
+  <p class="small" id="prFoot" style="margin-top:18px"></p>
+</section>
+
+<!-- MY PLAN / BILLING -->
+<section class="page" id="p-billing">
+  <div class="head"><h1>My plan</h1><div class="actions"><a class="link" href="#pricing">Compare plans</a></div></div>
+  <div id="bBody"></div>
+</section>
+</main>
+
+<div class="ov" id="ov" role="dialog" aria-modal="true"><div class="modal" id="modal"></div></div>
+<div id="toast" role="status"></div>
+
+<script>
+{
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ugx=n=>n==null?'—':'UGX '+Math.round(n).toLocaleString('en-US');
+let BIZ=localStorage.getItem('mmfm-business')||'default',TZ='Africa/Kampala',HEALTH=null;
+const fmtT=iso=>{try{return new Intl.DateTimeFormat('en-GB',{timeZone:TZ,day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(iso))}catch(e){return iso}};
+const qs=o=>new URLSearchParams(Object.entries(o).filter(([,v])=>v!==''&&v!=null)).toString();
+async function api(path,opt={}){const r=await fetch(path,opt);let j=null;try{j=await r.json()}catch(e){}if(!r.ok){const e=new Error((j&&j.error)||('Request failed ('+r.status+')'));e.data=j;e.status=r.status;throw e}return j}
+const postJSON=(path,body,method='POST')=>api(path,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+let tt;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),3200)}
+
+/* ---- chips ---- */
+const chip=(c,t)=>`<span class="chip ${c}">${esc(t)}</span>`;
+const tierChip=t=>chip({'High risk':'t-high','Flag for review':'t-review','Legitimate':'t-legit'}[t]||'t-legit',t);
+const STATUS={'Pending confirmation':['s-pending','Awaiting confirmation'],'Confirmed genuine':['s-genuine','Genuine'],'Confirmed fraud':['s-fraud','Fraud'],'Not flagged':['s-none','—']};
+const statusChip=p=>{const v=p.status==='Closed'?p.outcome:p.status;const [c,t]=STATUS[v]||['s-none',v];return chip(c,t)};
+const fired=p=>(p.rules||[]).filter(r=>r.fired===true);
+const reasonsShort=p=>fired(p).map(r=>r.name).join(', ')||'—';
+const CHECK={passed:'c-passed',failed:'c-failed','not evaluated':'c-na',unavailable:'c-unavailable'};
+
+/* ---- payment detail ---- */
+function detailHtml(p){
+  const hits=fired(p),flagged=p.tier!=='Legitimate',closed=p.status==='Closed';
+  const rulesAll=`<ul class="list">${p.rules.map(r=>`<li class="row"><b>${esc(r.name)}</b>${r.fired===true?chip('t-review',r.weight.toLowerCase()):r.fired===null?chip('c-na','not checked'):chip('c-passed','ok')}<span>${esc(r.reason)}</span></li>`).join('')}</ul>`;
+  let verify='';
+  if(flagged&&closed)verify=`<h3>Outcome</h3><p><b>${esc(p.outcome)}</b>, confirmed by ${esc(p.confirmed_by)} on ${fmtT(p.confirmed_at)}.</p>${p.outcome_note?`<p class="mute">“${esc(p.outcome_note)}”</p>`:''}`;
+  else if(flagged)verify=`<h3>Confirm</h3>
+    ${p.checks?`<ul class="list">${p.checks.map(c=>`<li class="row"><b>${esc(c.name)}${c.is_stub?'<span class="stub">STUB</span>':''}</b>${chip(CHECK[c.status]||'c-na',c.status)}<span>${esc(c.detail)}</span></li>`).join('')}</ul>`:''}
+    <div class="actions" style="margin:10px 0"><button class="btn" data-act="checks">${p.checks?'Run checks again':'Run checks'}</button></div>
+    ${outcomeForm()}`;
+  return `<div class="d-amt">${ugx(p.amount)}</div>
+   <div class="d-meta">${fmtT(p.timestamp)} · from ${esc(p.payer_id)}${p.reference?` · ${esc(p.reference)}`:''}</div>
+   <div class="d-chips">${tierChip(p.tier)}${flagged?statusChip(p):''}</div>
+   <h3>${hits.length?'Why it was flagged':'Rules'}</h3>
+   ${hits.length?`<ul class="list">${hits.map(r=>`<li class="hit"><b>${esc(r.name)}</b><span>${esc(r.reason)}</span></li>`).join('')}</ul>`:'<p class="mute">No rule fired.</p>'}
+   ${verify}
+   <details><summary>All rules, model and history</summary>
+     <h3>All rules</h3>${rulesAll}
+     <dl class="kv">${p.balance_before!=null&&p.balance_after!=null?`<dt>Your balance</dt><dd>${ugx(p.balance_before)} → ${ugx(p.balance_after)}</dd>`:''}${p.expected_amount!=null?`<dt>Expected</dt><dd>${ugx(p.expected_amount)}</dd>`:''}${p.provider?`<dt>Provider</dt><dd>${esc(p.provider)}</dd>`:''}</dl>
+     <h3>Experimental model</h3>${p.ml_probability==null?'<p class="mute">No score stored.</p>':`<p>Score ${p.ml_probability.toFixed(3)}. <span class="mute">For information only: it performed at chance level in testing, so it does not change the risk.</span></p>`}
+     <h3>History</h3><ul class="list">${(p.events||[]).map(e=>`<li class="row"><b>${esc(e.event.replace('_',' '))}${e.detail&&e.detail.outcome?`: ${esc(e.detail.outcome)}`:''}</b><span>${fmtT(e.at)}${e.detail&&e.detail.by?` · ${esc(e.detail.by)}`:''}</span></li>`).join('')}</ul>
+   </details>`}
+function outcomeForm(){const ev=HEALTH?HEALTH.evidence:{};const me=localStorage.getItem('mmfm-name')||'';
+  return `<form class="oform" novalidate>
+   <div class="seg"><button type="button" data-o="Confirmed genuine">Genuine</button><button type="button" data-o="Confirmed fraud">Fraud</button></div>
+   <div class="ev">${Object.entries(ev).map(([k,v])=>`<label><input type="checkbox" value="${k}">${esc(v)}</label>`).join('')}</div>
+   <div class="row2"><input name="by" placeholder="Your name" value="${esc(me)}" autocomplete="name" aria-label="Your name"><input name="note" placeholder="Note (optional)" aria-label="Note"></div>
+   <button class="btn pri" type="submit">Save outcome</button><p class="err oerr" role="alert"></p></form>`}
+function bindDetail(el,p,onChange){
+  const b=el.querySelector('[data-act=checks]');if(b)b.onclick=async()=>{b.disabled=true;try{await api(`/api/flags/${p.flag_id}/checks`,{method:'POST'});onChange()}catch(e){toast(e.message);b.disabled=false}};
+  const f=el.querySelector('.oform');if(!f)return;let outcome='';
+  const seg=()=>f.querySelectorAll('[data-o]').forEach(x=>x.classList.toggle('on',x.dataset.o===outcome));
+  f.querySelectorAll('[data-o]').forEach(x=>x.onclick=()=>{outcome=x.dataset.o;seg()});
+  f.onsubmit=async e=>{e.preventDefault();const err=f.querySelector('.oerr');const evidence=[...f.querySelectorAll('.ev input:checked')].map(i=>i.value);const by=f.by.value.trim();
+    if(!outcome){err.textContent='Choose genuine or fraud.';return}
+    if(!by){err.textContent='Enter your name.';return}
+    if(outcome==='Confirmed genuine'&&!evidence.some(v=>v!=='sms'&&v!=='screenshot')){err.textContent='An SMS or screenshot alone is not enough. Check your provider statement or balance.';return}
+    try{localStorage.setItem('mmfm-name',by);await postJSON(`/api/flags/${p.flag_id}/outcome`,{outcome,confirmed_by:by,evidence,note:f.note.value});toast('Saved');onChange()}catch(e2){err.textContent=e2.message}}}
+async function openPayment(id){try{const p=await api(`/api/payments/${id}`);const m=$('#modal');
+  m.innerHTML=`<button class="link close" id="mClose">Close</button>`+detailHtml(p);$('#ov').classList.add('on');
+  $('#mClose').onclick=closeModal;bindDetail(m,p,()=>{openPayment(id);refresh()})}catch(e){toast(e.message)}}
+function closeModal(){$('#ov').classList.remove('on')}
+$('#ov').onclick=e=>{if(e.target===$('#ov'))closeModal()};addEventListener('keydown',e=>{if(e.key==='Escape')closeModal()});
+
+/* ---- payments ---- */
+async function renderPayments(){
+  const [s,list]=await Promise.all([api('/api/summary?'+qs({business:BIZ})),api('/api/payments?'+qs({business:BIZ,tier:$('#pTier').value,status:$('#pStatus').value,from:$('#pFrom').value,to:$('#pTo').value}))]);
+  const n=v=>(v||0).toLocaleString('en-US');
+  $('#stats').innerHTML=`<div><b>${n(s.payments)}</b>payments</div><div class="att"><b>${n(s.flagged)}</b>flagged</div><div class="att"><b>${n(s.pending)}</b>awaiting confirmation</div><div><b>${n(s.fraud)}</b>confirmed fraud</div>`;
+  const rows=list.payments;
+  $('#pBody').innerHTML=rows.map(p=>`<tr data-id="${p.id}"><td class="nw">${fmtT(p.timestamp)}</td><td class="n">${ugx(p.amount)}</td><td class="mono hide-sm">${esc(p.payer_id)}</td><td>${tierChip(p.tier)}</td><td>${p.tier==='Legitimate'?'<span class="mute">—</span>':statusChip(p)}</td></tr>`).join('')
+    ||'<tr><td colspan="5" class="empty">No payments yet.</td></tr>';
+  $('#pCount').textContent=rows.length>=2000?'Showing the latest 2,000.':'';
+  $('#navCnt').textContent=s.pending||'';renderPActions()}
+function renderPActions(){const blk=recordBlock();
+  const imp=!has('csv_import')?gate('csv_import')+lockedBtn('Import CSV'):blk?lockedBtn('Import CSV',blk.short):`<button class="link" id="tplBtn">CSV template</button><button class="btn" id="impBtn">Import CSV</button>`;
+  $('#pActions').innerHTML=imp+(blk?lockedBtn('Record payment',blk.short):'<a class="btn pri" href="#record">Record payment</a>')}
+$('#pBody').onclick=e=>{const r=e.target.closest('[data-id]');if(r)openPayment(r.dataset.id)};
+['#pTier','#pStatus','#pFrom','#pTo'].forEach(s=>$(s).addEventListener('input',()=>renderPayments().catch(err=>toast(err.message))));
+$('#pReset').onclick=()=>{['#pTier','#pStatus','#pFrom','#pTo'].forEach(s=>$(s).value='');renderPayments()};
+$('#pActions').onclick=e=>{if(e.target.closest('#impBtn'))$('#impFile').click();else if(e.target.closest('#tplBtn'))downloadTemplate()};
+$('#impFile').onchange=async()=>{const f=$('#impFile').files[0];$('#impFile').value='';if(!f)return;const fd=new FormData();fd.append('file',f);fd.append('business',BIZ);
+  toast('Importing…');try{const j=await api('/api/payments/import',{method:'POST',body:fd});
+  toast(`Imported ${j.imported}${j.skipped?`, skipped ${j.skipped}`:''}. `+Object.entries(j.tiers).map(([k,v])=>`${k}: ${v}`).join(', '));refresh()}catch(e){toast('Import failed: '+e.message);if(e.status===402)refresh()}};
+function downloadTemplate(){const t='timestamp,amount,payer,reference,provider,expected_amount,balance_before,balance_after\n2026-12-01 08:15,25000,0772123456,MP241201.0815.A1,MTN MoMo,25000,150000,175000\n2026-12-01 23:40,800,0752987654,,Airtel Money,,,\n';
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'text/csv'}));a.download='payments_template.csv';a.click()}
+
+/* ---- flagged ---- */
+const FS={tab:'Pending confirmation',sel:null};
+async function renderFlagged(){
+  $('#fTabs').innerHTML=[['Pending confirmation','Awaiting'],['Closed','Confirmed'],['','All']].map(([v,t])=>`<button data-t="${v}" class="${FS.tab===v?'on':''}">${t}</button>`).join('');
+  $('#fActions').innerHTML=has('csv_export')?'<button class="link" id="expBtn">Export confirmed outcomes</button>':gate('csv_export')+lockedBtn('Export confirmed outcomes');
+  const list=(await api('/api/payments?'+qs({business:BIZ,flagged:1,status:FS.tab,tier:$('#fTier').value,from:$('#fFrom').value,to:$('#fTo').value}))).payments;
+  const rank={'High risk':0,'Flag for review':1};list.sort((a,b)=>(rank[a.tier]-rank[b.tier])||(a.timestamp<b.timestamp?1:-1));
+  if(!list.find(p=>p.id===FS.sel))FS.sel=list[0]?list[0].id:null;
+  $('#fBody').innerHTML=list.map(p=>`<tr data-id="${p.id}" class="${p.id===FS.sel?'sel':''}"><td>${tierChip(p.tier)}</td><td class="nw">${fmtT(p.timestamp)}</td><td class="n">${ugx(p.amount)}</td><td class="mute hide-sm">${esc(reasonsShort(p))}</td></tr>`).join('')
+    ||'<tr><td colspan="4" class="empty">Nothing here.</td></tr>';
+  const el=$('#fDetail');if(!FS.sel){el.innerHTML='<p class="mute">Nothing to review.</p>';return}
+  const p=await api(`/api/payments/${FS.sel}`);el.innerHTML=detailHtml(p);bindDetail(el,p,refresh)}
+$('#fTabs').onclick=e=>{const b=e.target.closest('[data-t]');if(b){FS.tab=b.dataset.t;renderFlagged()}};
+$('#fBody').onclick=e=>{const r=e.target.closest('[data-id]');if(r){FS.sel=+r.dataset.id;renderFlagged()}};
+['#fTier','#fFrom','#fTo'].forEach(s=>$(s).addEventListener('input',()=>renderFlagged().catch(err=>toast(err.message))));
+$('#fActions').onclick=e=>{if(e.target.closest('#expBtn'))location.href='/api/export/outcomes.csv?'+qs({business:BIZ})};
+
+/* ---- record ---- */
+function nowLocal(){const p=new Intl.DateTimeFormat('en-CA',{timeZone:TZ,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date());const g=t=>p.find(x=>x.type===t).value;return `${g('year')}-${g('month')}-${g('day')}T${g('hour')}:${g('minute')}`}
+function showResult(p){$('#rRes').innerHTML=`<div class="result">${detailHtml(p)}</div>`;bindDetail($('#rRes'),p,async()=>{showResult(await api(`/api/payments/${p.id}`));refreshCounts()})}
+$('#rForm').onsubmit=async e=>{e.preventDefault();const v=s=>$(s).value.trim();const err=[];
+  if(v('#rAmount')===''||+v('#rAmount')<0)err.push('amount');if(!v('#rTime'))err.push('time');if(!v('#rPayer'))err.push('payer');
+  if((v('#rBefore')==='')!==(v('#rAfter')===''))err.push('both balances or neither');
+  $('#rErr').textContent=err.length?'Check: '+err.join(', '):'';if(err.length)return;
+  try{const p=await postJSON('/api/payments',{business:BIZ,amount:v('#rAmount'),timestamp:v('#rTime'),payer_id:v('#rPayer'),reference:v('#rRef'),provider:$('#rProv').value,expected_amount:v('#rExp'),balance_before:v('#rBefore'),balance_after:v('#rAfter')});
+    showResult(p);toast(p.tier==='Legitimate'?'Recorded':'Recorded and flagged');['#rAmount','#rRef','#rExp','#rBefore','#rAfter'].forEach(s=>$(s).value='');unfill();$('#smsText').value='';$('#smsOut').innerHTML='';refreshCounts()}
+  catch(e2){$('#rErr').innerHTML=esc(e2.message)+(e2.status===402?' <a href="#billing">See plans</a>':'');if(e2.status===402){await loadEnt();renderBanners();renderRecordGate()}}};
+function renderRecordGate(){const blk=recordBlock()||(!has('manual_entry')?{msg:'Recording payments is not part of your plan.'}:null);
+  $('#rSet').disabled=!!blk;
+  $('#rGate').innerHTML=blk?`<div class="note warn form" style="margin:0 0 18px">${LOCK}<b>${esc(blk.short||'Not available')}.</b> ${esc(blk.msg)} <a href="#billing">Choose a plan</a></div>`:''}
+
+/* ---- fill from SMS (pre-fill only: an SMS is never proof, and its balance is never used) ---- */
+const SMS_FIELDS=['#rAmount','#rPayer','#rRef','#rProv','#rTime'];
+const unfill=()=>SMS_FIELDS.forEach(s=>$(s).closest('.fld').classList.remove('filled'));
+SMS_FIELDS.forEach(s=>$(s).addEventListener('input',()=>$(s).closest('.fld').classList.remove('filled')));
+$('#smsClear').onclick=()=>{$('#smsText').value='';$('#smsOut').innerHTML='';unfill()};
+$('#smsBtn').onclick=async()=>{const text=$('#smsText').value.trim();if(!text){$('#smsOut').innerHTML='<div class="note warn">Paste a message first.</div>';return}
+  let r;try{r=await postJSON('/api/parse-sms',{text})}catch(e){$('#smsOut').innerHTML=`<div class="note warn">${esc(e.message)}</div>`;return}
+  unfill();
+  if(r.direction==='sent'){$('#smsOut').innerHTML=`<div class="note warn"><b>This is money you sent${r.amount!=null?` (${ugx(r.amount)})`:''}, not a payment you received.</b> Nothing was filled in. This page records payments coming in to you.</div>`;return}
+  const set=(sel,v)=>{if(v==null||v==='')return false;const el=$(sel);
+    if(el.tagName==='SELECT'){const o=[...el.options].find(o=>o.value===v||o.text===v);if(!o)return false;el.value=o.value}else el.value=v;
+    el.closest('.fld').classList.add('filled');return true};
+  const got=[];
+  if(set('#rAmount',r.amount))got.push('amount '+ugx(r.amount));
+  if(set('#rPayer',r.phone))got.push('payer '+r.phone+(r.name?` (${r.name})`:''));
+  if(set('#rRef',r.reference))got.push('reference '+r.reference);
+  if(set('#rProv',r.provider)){got.push(r.provider);$('#rProv').closest('details').open=true}
+  if(set('#rTime',r.timestamp))got.push('time');
+  const warn=[...r.warnings];
+  if(r.balance_in_sms!=null)warn.push(`The SMS says your balance is ${ugx(r.balance_in_sms)}. That figure was not copied: a fake SMS can show any balance. Check your real balance yourself and type it below.`);
+  warn.push('Filling from an SMS does not confirm the payment. Fake messages are common.');
+  $('#smsOut').innerHTML=`<div class="note ${r.direction==='received'?'':'warn'}">${got.length?`Filled in: ${esc(got.join(', '))}. Check the highlighted fields.`:'Nothing could be read from this message.'}<ul>${warn.map(w=>`<li>${esc(w)}</li>`).join('')}</ul></div>`};
+
+/* ---- settings ---- */
+const GROUPS=[
+  ['Balance check (R1)',[['balance_tolerance_ugx','Allowed difference (UGX)']]],
+  ['Burst of payments (R2)',[['burst_window_minutes','Window (minutes)'],['burst_min_payments','At least this many'],['burst_multiplier','Times your usual'],['burst_baseline_days','Days used for "usual"']]],
+  ['One payer repeating (R3)',[['payer_window_minutes','Window (minutes)'],['payer_max_payments','Max payments']]],
+  ['Odd hours (R4)',[['odd_hours_start','From','time'],['odd_hours_end','Until','time']]],
+  ['Small amount (R5)',[['small_amount_limit_ugx','Below (UGX)']]]];
+const FLOATS=['balance_tolerance_ugx','burst_multiplier','small_amount_limit_ugx'];
+let SET=null;
+async function renderSettings(){SET=await api('/api/settings?'+qs({business:BIZ}));const e=SET.effective,d=SET.defaults,o=SET.overrides,W=['HIGH','MEDIUM','LOW'];
+  $('#sSub').textContent=`For "${BIZ}". Applies to payments recorded from now on. Changed values are highlighted.`;
+  const fld=(k,label,type)=>`<div class="fld ${k in o?'ovr':''}"><label for="s_${k}">${esc(label)}</label><input id="s_${k}" data-k="${k}" type="${type||'number'}" step="any" value="${esc(e[k])}"><div class="h">Default ${esc(d[k])}</div></div>`;
+  const wsel=r=>`<div class="fld ${o.rule_weights&&o.rule_weights[r]!==d.rule_weights[r]?'ovr':''}"><label for="s_w_${r}">${r}</label><select id="s_w_${r}" data-w="${r}">${W.map(w=>`<option ${e.rule_weights[r]===w?'selected':''}>${w}</option>`).join('')}</select></div>`;
+  $('#sGrid').innerHTML=GROUPS.map(([t,fs])=>`<div class="group"><h2>${t}</h2><div class="sgrid">${fs.map(f=>fld(...f)).join('')}</div></div>`).join('')+
+   `<details><summary>Advanced: weights, tiers, model, time zone</summary>
+     <div class="group" style="margin-top:14px"><h2>Rule weights</h2><div class="sgrid">${['R1','R2','R3','R4','R5'].map(wsel).join('')}</div></div>
+     <div class="group"><h2>Tiers and model</h2><div class="sgrid">${fld('low_rules_for_review','LOW rules for "Flag for review"')}
+       <div class="fld ${'use_ml_in_tier' in o?'ovr':''}"><label for="s_ml">Experimental model</label><select id="s_ml"><option value="false" ${!e.use_ml_in_tier?'selected':''}>Information only</option><option value="true" ${e.use_ml_in_tier?'selected':''}>Counts toward risk</option></select></div>
+       <div class="fld ${'ml_weight' in o?'ovr':''}"><label for="s_mlw">Model weight</label><select id="s_mlw">${W.map(w=>`<option ${e.ml_weight===w?'selected':''}>${w}</option>`).join('')}</select></div>
+       ${fld('timezone','Time zone','text')}</div></div></details>`;
+  $('#sErr').textContent='';
+  const ok=has('custom_thresholds'),p=reqPlan('custom_thresholds');
+  $('#sGate').innerHTML=ok?'':`<div class="note warn" style="margin:0 0 20px">${LOCK}<b>Adjustable thresholds are available on ${esc(p?p.name:'a higher plan')}.</b> The thresholds in use are shown below. <a href="#billing">Upgrade</a></div>`;
+  $$('#sGrid input,#sGrid select').forEach(i=>i.disabled=!ok);
+  $('#sSave').hidden=!ok;$('#sReset').hidden=!ok&&!Object.keys(o).length}
+function collectSettings(){const out={};$$('#sGrid [data-k]').forEach(i=>{const k=i.dataset.k,d=SET.defaults[k];out[k]=typeof d==='number'?(FLOATS.includes(k)?parseFloat(i.value):parseInt(i.value,10)):i.value});
+  out.rule_weights=Object.fromEntries($$('#sGrid [data-w]').map(s=>[s.dataset.w,s.value]));out.use_ml_in_tier=$('#s_ml').value==='true';out.ml_weight=$('#s_mlw').value;return out}
+$('#sSave').onclick=async()=>{try{await postJSON('/api/settings',{business:BIZ,overrides:collectSettings()},'PUT');toast('Saved');renderSettings()}catch(e){$('#sErr').textContent=e.message}};
+$('#sReset').onclick=async()=>{if(!confirm('Reset all settings for this business to the defaults?'))return;try{await postJSON('/api/settings',{business:BIZ,overrides:{}},'PUT');toast('Back to defaults');renderSettings()}catch(e){$('#sErr').textContent=e.message}};
+
+/* ---- plans and billing ---- */
+const LOCK='<svg class="lk" width="13" height="13" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M5 7V5a3 3 0 0 1 6 0v2h1a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h1zm1.5 0h3V5a1.5 1.5 0 0 0-3 0v2z"/></svg>';
+let ENT=null,PLANS=null;
+const num=v=>(v||0).toLocaleString('en-US');
+const fmtD=iso=>{try{return new Intl.DateTimeFormat('en-GB',{timeZone:TZ,day:'numeric',month:'short',year:'numeric'}).format(new Date(iso))}catch(e){return iso}};
+const has=f=>!ENT||ENT.features.includes(f);
+const planById=id=>PLANS&&PLANS.plans.find(p=>p.id===id);
+const reqPlan=f=>PLANS&&PLANS.plans.find(p=>p.features.includes(f));
+const priceHtml=p=>p.contact_sales?'Negotiable':`${ugx(p.price_ugx)} <small>/ month</small>`;
+const limTxt=v=>v==null?'Unlimited':num(v);
+const plural=(n,w)=>`${num(n)} ${w}${n===1?'':'s'}`;
+const gate=f=>{const p=reqPlan(f);return `<span class="gate">${LOCK}Available on ${esc(p?p.name:'a higher plan')}<a href="#billing">Upgrade</a></span>`};
+const lockedBtn=(label,why)=>`<a class="btn locked" href="#billing"${why?` title="${esc(why)}"`:''}>${LOCK}${esc(label)}</a>`;
+async function loadEnt(){try{ENT=await api('/api/billing?'+qs({business:BIZ}))}catch(e){ENT=null}}
+function recordBlock(){if(!ENT)return null;
+  if(ENT.read_only)return {short:'Recording paused',msg:`Your ${ENT.plan.name} ${ENT.paid_until?'subscription':'trial'} has ended. Your payments are still here and you can still confirm flagged ones.`};
+  if(ENT.usage_level==='limit')return {short:'Monthly limit reached',msg:`You've used all ${num(ENT.transactions_limit)} transactions in your ${ENT.effective_plan.name} plan this month. New payments can be recorded again from ${fmtD(ENT.current_period_end)}, or upgrade now.`};
+  return null}
+
+function renderBanners(){const el=$('#banners');if(!ENT||!HEALTH){el.innerHTML='';return}const out=[],btn=(t,h='#billing')=>`<a class="btn sm" href="${h}">${t}</a>`;
+  const tp=planById(PLANS.trial_plan);
+  if(!ENT.exists)out.push(['',`Every new business gets a free ${PLANS.trial_days}-day ${esc(tp.name)} trial. It starts when you record or import your first payment.`,`<button class="btn sm pri" data-trial>Start ${PLANS.trial_days}-day trial</button>`]);
+  else if(ENT.status==='expired')out.push(['stop',`<b>Your ${esc(ENT.plan.name)} ${ENT.paid_until?'subscription':'trial'} has ended.</b> Your payments and flags are still here: you can view them and confirm flagged payments. Choose a plan to record new payments.`,btn('Choose a plan')]);
+  else if(ENT.status==='past_due'){const by=new Date(new Date(ENT.paid_until).getTime()+PLANS.grace_days*864e5).toISOString();
+    out.push(['warn',`<b>Your ${esc(ENT.plan.name)} payment is overdue</b> (due ${fmtD(ENT.paid_until)}). Renew by ${fmtD(by)} to keep recording new payments.`,btn('Renew')])}
+  else if(ENT.status==='trialing'){const d=ENT.trial_days_left;
+    out.push([ENT.trial_warning?'warn':'',`<b>${esc(ENT.plan.name)} trial: ${d===0?'ends today':plural(d,'day')+' left'}</b> · ends ${fmtD(ENT.trial_end)}.${ENT.trial_warning?' Choose a plan to keep recording payments.':''}`,btn('Choose a plan')])}
+  if(ENT.exists&&!ENT.read_only&&ENT.usage_level!=='ok'){const lim=num(ENT.transactions_limit),reset=fmtD(ENT.current_period_end);
+    out.push(ENT.usage_level==='limit'
+      ?['stop',`<b>Monthly limit reached:</b> ${num(ENT.transactions_used_this_period)} of ${lim} transactions used. New payments can't be recorded until ${reset}. You can still view payments and confirm flags.`,btn('Upgrade')]
+      :['warn',`<b>${ENT.usage_percent}% of your monthly limit used:</b> ${num(ENT.transactions_used_this_period)} of ${lim} transactions. Recording stops at ${lim} until ${reset}.`,btn('Upgrade')])}
+  el.innerHTML=out.map(([c,t,a])=>`<div class="banner ${c}"><span>${t}</span>${a}</div>`).join('')}
+document.addEventListener('click',e=>{const t=e.target.closest('[data-trial]');if(t){e.preventDefault();openTrial()}
+  const c=e.target.closest('[data-contact]');if(c){e.preventDefault();openContact()}
+  const b=e.target.closest('[data-buy]');if(b){e.preventDefault();openCheckout(b.dataset.buy)}});
+
+/* pricing page */
+function planCard(p){const prev=PLANS.plans.filter(q=>q.order<p.order).pop();
+  const extra=prev?p.features.filter(f=>!prev.features.includes(f)):p.features;
+  const cur=ENT&&ENT.exists&&ENT.plan.id===p.id&&ENT.status!=='expired';
+  let action,sub='';
+  if(p.contact_sales){action=`<button class="btn" data-contact>Contact us</button>`;sub=p.note}
+  else if(p.id===PLANS.trial_plan&&ENT&&!ENT.exists){action=`<button class="btn pri" data-trial>Start ${PLANS.trial_days}-day trial</button>`;sub=`Free for ${PLANS.trial_days} days, then ${ugx(p.price_ugx)} a month.`}
+  else if(cur&&ENT.status==='active'){action=`<a class="btn" href="#billing">Current plan</a>`;sub=`Paid until ${fmtD(ENT.paid_until)}.`}
+  else{action=`<button class="btn ${p.recommended?'pri':''}" data-buy="${esc(p.id)}">Choose plan</button>`;
+    if(cur&&ENT.status==='trialing')sub=`You're on the trial: ${plural(ENT.trial_days_left,'day')} left.`}
+  return `<div class="plan ${p.recommended?'rec':''}">${p.recommended?'<span class="tag">Recommended</span>':''}
+    <div><h2>${esc(p.name)}</h2><p class="who">${esc(p.target)}</p></div>
+    <div class="price">${priceHtml(p)}</div>
+    <dl class="kv"><dt>Transactions</dt><dd>${limTxt(p.transactions_per_month)} a month</dd><dt>Users</dt><dd>${p.max_users==null?'Unlimited':p.max_users===1?'1':'Up to '+num(p.max_users)}</dd></dl>
+    <ul class="feat">${prev?`<li class="inc">Everything in ${esc(prev.name)}, plus:</li>`:''}${extra.map(f=>`<li>${esc(PLANS.features[f]||f)}</li>`).join('')}</ul>
+    <div class="foot">${action}${sub?`<p class="small">${esc(sub)}</p>`:''}</div></div>`}
+async function renderPricing(){
+  $('#prSub').textContent=`Monthly prices in Uganda shillings. Every new business starts with a free ${PLANS.trial_days}-day ${planById(PLANS.trial_plan).name} trial.`;
+  $('#prCards').innerHTML=PLANS.plans.map(planCard).join('');
+  $('#prFoot').textContent=`Pay with MTN MoMo or Airtel Money. A plan starts or renews only once the provider confirms the payment. If a plan lapses, nothing is deleted: you can still view your payments and confirm flagged ones.`}
+
+/* my plan page */
+const PAYST={pending:['s-pending','Waiting for confirmation'],confirmed:['s-genuine','Paid'],failed:['c-failed','Failed']};
+const SUBST={trialing:['t-review','Trial'],active:['s-genuine','Active'],past_due:['t-high','Payment overdue'],expired:['s-fraud','Lapsed: read-only']};
+async function renderBilling(){await loadEnt();renderBanners();const E=ENT,el=$('#bBody');if(!E){el.innerHTML='<p class="mute">Could not load your plan.</p>';return}
+  const tp=planById(PLANS.trial_plan);
+  if(!E.exists){el.innerHTML=`<div class="card" style="max-width:560px"><h2>No plan yet</h2><p class="mute" style="margin:6px 0 14px">"${esc(BIZ)}" gets a free ${PLANS.trial_days}-day ${esc(tp.name)} trial. It starts when you record or import your first payment, or now:</p><button class="btn pri" data-trial>Start ${PLANS.trial_days}-day trial</button> <a class="link" href="#pricing" style="margin-left:10px">See plans</a></div>`;return}
+  const [sc,st]=SUBST[E.status];const kv=[];
+  if(E.status==='trialing')kv.push(['Trial ends',`${fmtD(E.trial_end)} (${plural(E.trial_days_left,'day')} left)`],['After the trial','Choose a plan to keep recording payments']);
+  if(E.status==='active')kv.push(['Renewal date',fmtD(E.paid_until)]);
+  if(E.status==='past_due')kv.push(['Payment was due',fmtD(E.paid_until)],['Read-only from',fmtD(new Date(new Date(E.paid_until).getTime()+PLANS.grace_days*864e5).toISOString())]);
+  if(E.status==='expired')kv.push(['Ended',fmtD(E.paid_until||E.trial_end)],['Access now',`Read-only, ${esc(E.effective_plan.name)} level: view payments and confirm flags`]);
+  kv.push(['Price',E.plan.contact_sales?'Negotiated':ugx(E.plan.price_ugx)+' / month'],['Users',E.plan.max_users==null?'Unlimited':E.plan.max_users===1?'1':'Up to '+num(E.plan.max_users)]);
+  const lim=E.transactions_limit,pct=lim?Math.min(100,E.usage_percent):0;
+  const usage=E.read_only?`<p class="usage"><b>${num(E.transactions_used_this_period)}</b> transactions this month</p><p class="mute" style="margin-top:8px">Recording new payments is paused while your plan has lapsed.</p>`
+    :lim==null?`<p class="usage"><b>${num(E.transactions_used_this_period)}</b> transactions this month</p><p class="mute" style="margin-top:8px">Unlimited on ${esc(E.effective_plan.name)}.</p>`
+    :`<p class="usage"><b>${num(E.transactions_used_this_period)}</b> of ${num(lim)} transactions this month</p>
+      <div class="meter ${E.usage_level}" role="meter" aria-valuemin="0" aria-valuemax="${lim}" aria-valuenow="${E.transactions_used_this_period}" aria-label="Transactions used this month"><i style="width:${pct}%"></i></div>
+      <p class="mute">${num(E.transactions_remaining)} left · resets on ${fmtD(E.current_period_end)}</p>`;
+  const curOrder=E.plan.order;
+  const rows=PLANS.plans.map(p=>{const same=p.id===E.plan.id;let a;
+    if(p.contact_sales)a=same&&E.status==='active'?'<span class="mute">Your plan</span>':`<button class="btn sm" data-contact>Contact us</button>`;
+    else if(same&&E.status!=='trialing'&&E.status!=='expired')a=`<button class="btn sm" data-buy="${esc(p.id)}">Renew</button>`;
+    else if(same)a=`<button class="btn sm pri" data-buy="${esc(p.id)}">Choose ${esc(p.name)}</button>`;
+    else if(E.read_only)a=`<button class="btn sm" data-buy="${esc(p.id)}">Choose ${esc(p.name)}</button>`;
+    else a=`<button class="btn sm ${p.order>curOrder?'pri':''}" data-buy="${esc(p.id)}">${p.order>curOrder?'Upgrade':'Downgrade'} to ${esc(p.name)}</button>`;
+    return `<div class="row ${same?'cur':''}"><div><b>${esc(p.name)}</b>${same?' <span class="mute">· your plan</span>':''}<div class="small">${p.contact_sales?'Negotiable':ugx(p.price_ugx)+' / month'} · ${limTxt(p.transactions_per_month)} transactions a month</div></div>${a}</div>`}).join('');
+  const hist=E.history.length?`<table class="plain"><thead><tr><th>Date</th><th>Plan</th><th class="n">Amount</th><th class="hide-sm">Paid with</th><th class="hide-sm">Reference</th><th>Status</th><th class="hide-sm">Covers</th></tr></thead><tbody>${E.history.map(h=>{const [c,t]=PAYST[h.status]||['c-na',h.status];
+      return `<tr><td class="nw">${fmtD(h.created_at)}</td><td>${esc((planById(h.plan)||{}).name||h.plan)}</td><td class="n">${ugx(h.amount_ugx)}</td><td class="hide-sm">${esc(h.network)} ${esc(h.phone)}</td><td class="mono hide-sm">${esc(h.reference)}</td><td>${chip(c,t)}${h.provider==='stub'?'<span class="stub">STUB</span>':''}</td><td class="hide-sm nw">${h.covers_from?fmtD(h.covers_from)+' – '+fmtD(h.covers_to):'<span class="mute">—</span>'}</td></tr>`}).join('')}</tbody></table>`
+    :'<p class="mute">No payments yet.</p>';
+  el.innerHTML=`<div class="bgrid">
+    <div class="card"><div class="mute">Current plan</div><div class="d-chips" style="align-items:center;margin-top:4px"><span class="d-amt">${esc(E.plan.name)}</span>${chip(sc,st)}</div><dl class="kv">${kv.map(([k,v])=>`<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl></div>
+    <div class="card"><div class="mute">Usage this month</div>${usage}</div></div>
+    <h3 style="margin-top:28px">Change plan</h3><div class="chg">${rows}</div>
+    <h3 style="margin-top:28px">Billing history</h3>${hist}`}
+
+/* modals: checkout, trial, contact */
+function modal(html){const m=$('#modal');m.innerHTML=`<button class="link close" id="mClose">Close</button>`+html;$('#ov').classList.add('on');$('#mClose').onclick=closeModal;return m}
+function checkoutExplain(p){const E=ENT;if(!E||!E.exists||E.read_only)return 'Your plan starts as soon as the provider confirms the payment.';
+  const same=p.id===E.plan.id;
+  if(same&&E.status==='trialing')return `Your paid period starts when your trial ends on ${fmtD(E.trial_end)}, so you keep your remaining trial days.`;
+  if(same)return `Adds ${PLANS.period_days} days after your current paid period ends on ${fmtD(E.paid_until)}.`;
+  if(p.order>E.plan.order)return `Starts as soon as the payment is confirmed, with ${limTxt(p.transactions_per_month).toLowerCase()} transactions a month.`;
+  return `Takes effect as soon as the payment is confirmed. Unused time on ${E.plan.name} isn't refunded, and features not in ${p.name} will be locked. Your records stay.`}
+function openCheckout(id){const p=planById(id);if(!p)return;if(p.contact_sales)return openContact();
+  const stub=HEALTH&&HEALTH.billing_provider==='stub';
+  const m=modal(`<h2>${esc(p.name)} plan</h2><p class="d-amt" style="margin-top:10px">${ugx(p.price_ugx)} <small class="mute" style="font-size:14px;font-weight:500">/ month</small></p>
+    <p class="mute" style="margin-top:6px">${esc(checkoutExplain(p))}</p>
+    <form id="coForm" novalidate><div class="fgrid">
+      <div class="fld"><label for="coNet">Pay with</label><select id="coNet"><option>MTN MoMo</option><option>Airtel Money</option></select></div>
+      <div class="fld"><label for="coPhone">Mobile money number</label><input id="coPhone" type="tel" autocomplete="tel" placeholder="0772123456"></div></div>
+      <div class="note" style="background:var(--g50)">You'll get a prompt on your phone to approve ${ugx(p.price_ugx)}. Your plan changes only after the provider confirms the payment. An SMS or screenshot is not accepted as proof.</div>
+      ${stub?'<div class="note warn"><b>STUB:</b> payment collection is not connected yet. No prompt will be sent and nothing will be charged. The request will stay "Waiting for confirmation".</div>':''}
+      <div class="actions" style="margin-top:16px"><button class="btn pri" type="submit">Request ${ugx(p.price_ugx)}</button></div><p class="err" id="coErr" role="alert"></p></form>`);
+  m.querySelector('#coForm').onsubmit=async e=>{e.preventDefault();const btn=e.target.querySelector('[type=submit]');btn.disabled=true;
+    try{const r=await postJSON('/api/billing/checkout',{business:BIZ,plan:p.id,phone:$('#coPhone').value,network:$('#coNet').value});const x=r.payment;
+      modal(`<h2>${x.status==='failed'?'Payment request failed':'Waiting for confirmation'}</h2>
+        <dl class="kv" style="margin-top:12px"><dt>Plan</dt><dd>${esc(p.name)}</dd><dt>Amount</dt><dd>${ugx(x.amount_ugx)}</dd><dt>Reference</dt><dd class="mono">${esc(x.reference)}</dd></dl>
+        <p class="note ${r.provider_is_stub||x.status==='failed'?'warn':''}">${esc(x.detail||'')}</p>
+        <p class="mute" style="margin-top:10px">${x.status==='failed'?'Nothing was charged and your plan has not changed.':'Approve the prompt on your phone. Your plan changes as soon as the provider confirms the payment.'}</p>
+        <div class="actions" style="margin-top:16px"><a class="btn pri" href="#billing" id="coDone">See my plan</a></div>`);
+      $('#coDone').onclick=()=>{closeModal();if(location.hash==='#billing')route()}}
+    catch(e2){$('#coErr').textContent=e2.message;btn.disabled=false}}}
+function openTrial(){const tp=planById(PLANS.trial_plan);
+  const m=modal(`<h2>Start your free ${PLANS.trial_days}-day ${esc(tp.name)} trial</h2><p class="mute" style="margin-top:6px">Everything in ${esc(tp.name)}, free for ${PLANS.trial_days} days. No payment needed now.</p>
+    <form id="trForm" novalidate><div class="fld" style="margin:16px 0"><label for="trBiz">Business name</label><input id="trBiz" autocomplete="organization" value="${ENT&&!ENT.exists?esc(BIZ):''}"></div>
+    <button class="btn pri" type="submit">Start trial</button><p class="err" id="trErr" role="alert"></p></form>`);
+  m.querySelector('#trForm').onsubmit=async e=>{e.preventDefault();const b=$('#trBiz').value.trim();if(!b){$('#trErr').textContent='Enter your business name.';return}
+    try{await postJSON('/api/billing/trial',{business:b});setBiz(b);closeModal();toast(`${tp.name} trial started`);location.hash='#payments';refresh()}
+    catch(e2){$('#trErr').textContent=e2.message}}}
+function openContact(){const ent=PLANS.plans.find(p=>p.contact_sales)||{};
+  const m=modal(`<h2>Contact us about ${esc(ent.name||'Enterprise')}</h2><p class="mute" style="margin-top:6px">For ${esc(ent.target||'institutions')}. Pricing is agreed with you. ${esc(ent.note||'')}</p>
+    <form id="ctForm" novalidate><div class="fgrid">
+      <div class="fld"><label for="ctName">Your name</label><input id="ctName" name="name" autocomplete="name"></div>
+      <div class="fld"><label for="ctOrg">Organisation</label><input id="ctOrg" name="organisation" autocomplete="organization"></div>
+      <div class="fld"><label for="ctPhone">Phone</label><input id="ctPhone" name="phone" type="tel" autocomplete="tel"></div>
+      <div class="fld"><label for="ctEmail">Email</label><input id="ctEmail" name="email" type="email" autocomplete="email"></div>
+      <div class="fld"><label for="ctVol">Expected transactions a month</label><input id="ctVol" name="expected_monthly_volume" type="number" min="0" step="1"></div></div>
+      <div class="fld"><label for="ctMsg">Anything else (optional)</label><textarea id="ctMsg" name="message" rows="3"></textarea></div>
+      <div class="actions" style="margin-top:16px"><button class="btn pri" type="submit">Send</button></div><p class="err" id="ctErr" role="alert"></p></form>`);
+  m.querySelector('#ctForm').onsubmit=async e=>{e.preventDefault();const f=e.target,body={business:BIZ};['name','organisation','phone','email','expected_monthly_volume','message'].forEach(k=>body[k]=f[k].value);
+    try{await postJSON('/api/billing/contact',body);modal(`<h2>Thank you</h2><p style="margin-top:10px">We'll contact you to agree pricing, set-up and training.</p>`)}catch(e2){$('#ctErr').textContent=e2.message}}}
+
+/* ---- routing ---- */
+const PAGES=['payments','flagged','record','settings','billing','pricing'];
+function route(){if(!HEALTH){$$('.page').forEach(p=>p.classList.toggle('on',p.id==='p-offline'));return}
+  let p=location.hash.slice(1);if(!PAGES.includes(p))p='payments';
+  $$('.page').forEach(s=>s.classList.toggle('on',s.id==='p-'+p));$$('#nav a').forEach(a=>a.classList.toggle('on',a.dataset.p===p));
+  if(p==='record'&&!$('#rTime').value)$('#rTime').value=nowLocal();
+  const render={payments:renderPayments,flagged:renderFlagged,settings:renderSettings,record:async()=>renderRecordGate(),billing:renderBilling,pricing:renderPricing}[p];
+  loadEnt().then(()=>{renderBanners();return render()}).catch(e=>toast(e.message));window.scrollTo(0,0)}
+function refresh(){route();refreshCounts()}
+async function refreshCounts(){try{const s=await api('/api/summary?'+qs({business:BIZ}));$('#navCnt').textContent=s.pending||''}catch(e){}
+  await loadEnt();renderBanners();if(location.hash==='#record')renderRecordGate()}
+addEventListener('hashchange',route);
+$('#bizIn').value=BIZ;
+function setBiz(b){BIZ=b||'default';$('#bizIn').value=BIZ;localStorage.setItem('mmfm-business',BIZ);FS.sel=null;$('#rRes').innerHTML=''}
+$('#bizIn').addEventListener('change',()=>{setBiz($('#bizIn').value.trim());refresh()});
+(async()=>{try{HEALTH=await api('/api/health');PLANS=await api('/api/plans');$('#bizList').innerHTML=HEALTH.businesses.map(b=>`<option value="${esc(b)}">`).join('');
+  try{TZ=(await api('/api/settings?'+qs({business:BIZ}))).effective.timezone}catch(e){}}catch(e){HEALTH=null}route();refreshCounts()})();
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,67 @@
+# Subscription plans for Mobile Money Monitor.
+#
+# Every price, limit, feature, trial length and warning level lives in THIS file.
+# Edit it and restart the server (python app.py); no code changes are needed.
+#
+#   price_ugx               monthly price in Uganda shillings (whole number),
+#                           or "contact" for a negotiated price (no online checkout)
+#   transactions_per_month  whole number, or "unlimited"
+#   max_users               whole number, or "unlimited" (shown on the pricing page;
+#                           the app has no user accounts yet, so it is not enforced)
+#   features                keys from [features] below; list every feature of the plan
+#
+# Do not rename or remove a plan id ([plans.<id>]) that organisations are subscribed to.
+
+[billing]
+period_days = 30              # length of one paid period and one usage period
+trial_plan = "business"       # every new organisation starts on this plan...
+trial_days = 30               # ...free for this many days
+trial_warning_days = 5        # trial banner turns to a warning in the last N days
+usage_warning_percent = 80    # usage notice from this % of the monthly limit (and again at 100%)
+grace_days = 3                # after a paid period ends unpaid: "past_due", plan still works
+lapsed_plan = "starter"       # when a trial or subscription lapses: READ-ONLY access at this level
+                              # (records stay visible, flags can still be confirmed, nothing is deleted)
+
+[features]                    # key = label shown in the app
+rules = "Fraud rules on every payment"
+review = "Review and confirm flagged payments"
+sms_fill = "Fill in payments from an SMS"
+manual_entry = "Record payments by hand"
+csv_import = "Import CSV"
+csv_export = "Export CSV"
+analytics = "Analytics"
+custom_thresholds = "Adjustable thresholds"
+advanced_analytics = "Advanced analytics"
+priority_support = "Priority support"
+
+[plans.starter]
+name = "Starter"
+order = 1
+target = "Individual high-volume agent"
+price_ugx = 30000                 # PLACEHOLDER: Starter price is not final
+transactions_per_month = 5000     # PLACEHOLDER: Starter limit is not final
+max_users = 1
+features = ["rules", "review", "sms_fill", "manual_entry"]
+
+[plans.business]
+name = "Business"
+order = 2
+target = "Super-agent or aggregator"
+price_ugx = 250000
+transactions_per_month = 50000
+max_users = 10                    # "multiple users"; default 10
+recommended = true
+features = ["rules", "review", "sms_fill", "manual_entry",
+            "csv_import", "csv_export", "analytics", "custom_thresholds"]
+
+[plans.enterprise]
+name = "Enterprise"
+order = 3
+target = "SACCO, MFI or payment service provider"
+price_ugx = "contact"
+transactions_per_month = "unlimited"
+max_users = "unlimited"
+note = "Set-up and training fees apply for institutions and are quoted separately."
+features = ["rules", "review", "sms_fill", "manual_entry",
+            "csv_import", "csv_export", "analytics", "custom_thresholds",
+            "advanced_analytics", "priority_support"]

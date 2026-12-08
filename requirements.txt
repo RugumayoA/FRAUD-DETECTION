@@ -1,0 +1,10 @@
+flask>=3.0
+numpy>=1.24
+joblib>=1.3
+# The model was saved with scikit-learn 1.6.1; loading it with another version prints a warning.
+# (1.6.1 has no wheels for Python 3.14; on 3.14 install a newer scikit-learn instead.)
+scikit-learn==1.6.1
+# Time-zone data for Africa/Kampala on Windows (zoneinfo needs it there)
+tzdata
+# Tests
+pytest>=7
