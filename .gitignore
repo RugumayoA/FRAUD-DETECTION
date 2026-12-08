@@ -1,0 +1,13 @@
+# Python cache files (recreated automatically)
+__pycache__/
+*.pyc
+
+# Local SQLite database (the live site uses Postgres via DATABASE_URL)
+fraud_monitor.db
+*.db
+
+# Local environment / virtualenvs
+.env
+.venv/
+venv/
+.pytest_cache/
