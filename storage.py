@@ -189,7 +189,9 @@ class Store:
             from psycopg.rows import dict_row
             from psycopg_pool import ConnectionPool
             self.path = "postgres (DATABASE_URL)"          # never expose the URL: it holds the password
-            self._pool = ConnectionPool(url, min_size=1, max_size=5, kwargs={"row_factory": dict_row}, open=True)
+            # check=: test each connection before use, so one the server closed while idle is replaced
+            self._pool = ConnectionPool(url, min_size=1, max_size=5, kwargs={"row_factory": dict_row},
+                                        check=ConnectionPool.check_connection, max_idle=300, open=True)
             with self.conn() as c:
                 c.execute("SELECT pg_advisory_xact_lock(4678255812)")   # one worker creates the schema at a time
                 c.raw.execute(_pg_schema(SCHEMA))                  # several statements, no parameters
